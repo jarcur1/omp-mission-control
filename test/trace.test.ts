@@ -19,7 +19,8 @@ test("openTrace starts the host dashboard only after /mc is already running", as
   const opened: string[] = [];
   const url = await openTrace(file, {
     run: async (_cmd, args) => {
-      opened.push(args.at(-1) ?? "");
+      const arg = args.at(-1) ?? "";
+      opened.push(process.platform === "win32" ? Buffer.from(arg, "base64").toString("utf16le") : arg);
       return "";
     },
     loadStats: async () => ({

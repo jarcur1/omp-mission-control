@@ -1,11 +1,5 @@
-import {
-  Box,
-  extractPrintableText,
-  matchesKey,
-  truncateToWidth,
-  visibleWidth,
-  type Component,
-} from "@oh-my-pi/pi-tui";
+import { decodeKey } from "@oh-my-pi/pi-tui/driver/input/keys";
+import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import {
   cleanText,
   type DashboardAction,
@@ -47,13 +41,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function fitWidth(text: string, width: number, align: "left" | "right" = "left"): string {
-  if (width <= 0) return "";
-  const fitted = visibleWidth(text) > width ? truncateToWidth(text, width) : text;
-  const padCount = Math.max(0, width - visibleWidth(fitted));
-  if (padCount === 0) return fitted;
-  const pad = " ".repeat(padCount);
-  return align === "right" ? `${pad}${fitted}` : `${fitted}${pad}`;
+function fitWidth(text: string, width: number): string {
+  return truncate(text, width, "…", true);
 }
 
 function statusLabel(status: SessionStatus): string {
@@ -116,7 +105,7 @@ function describeTerminal(terminal: TerminalTarget, isCurrent: boolean): string 
     }
   }
 }
-export class MissionControlDashboard implements Component {
+export class MissionControlDashboard {
   private readonly options: MissionControlDashboardOptions;
   private sessions: LiveSession[];
   private error: string | undefined;
@@ -263,133 +252,59 @@ export class MissionControlDashboard implements Component {
 
   handleInput(data: string): void {
     if (this.disposed) return;
+    const isPaste = data.startsWith("\x1b[200~") && data.endsWith("\x1b[201~");
+    const key = isPaste ? null : decodeKey(data, { kitty: true, backspaceIsCtrl: false });
+    if (key?.kind === "release") return;
+    const id = key?.id;
 
-    if (matchesKey(data, "ctrl+c")) {
+    if (id === "ctrl+c" || (!this.filterActive && (id === "escape" || id === "q"))) {
       this.options.onClose();
       return;
     }
+
+    if (id === "up" || (!this.filterActive && id === "k")) return this.moveSelection(-1);
+    if (id === "down" || (!this.filterActive && id === "j")) return this.moveSelection(1);
+    if (id === "pageUp") return this.moveSelection(-this.lastPageStep);
+    if (id === "pageDown") return this.moveSelection(this.lastPageStep);
+    if (id === "home") return this.moveToEdge("start");
+    if (id === "end") return this.moveToEdge("end");
 
     if (this.filterActive) {
-      if (matchesKey(data, "escape") || matchesKey(data, "esc")) {
-        this.filterActive = false;
-        this.filterQuery = "";
-        this.scrollOffset = 0;
-        if (this.selectedInstanceId === null && !this.selectionLost) {
-          this.initializeSelection();
-        }
-        this.invalidate();
-        this.options.requestRender();
-        return;
-      }
-
-      if (matchesKey(data, "enter") || matchesKey(data, "return")) {
-        this.filterActive = false;
-        this.invalidate();
-        this.options.requestRender();
-        return;
-      }
-
-      if (matchesKey(data, "backspace")) {
-        if (this.filterQuery.length > 0) {
-          const chars = Array.from(this.filterQuery);
-          chars.pop();
-          this.filterQuery = chars.join("");
-        } else {
+      switch (id) {
+        case "escape":
           this.filterActive = false;
-        }
-        this.scrollOffset = 0;
-        this.invalidate();
-        this.options.requestRender();
-        return;
-      }
-
-      if (matchesKey(data, "up")) {
-        this.moveSelection(-1);
-        return;
-      }
-      if (matchesKey(data, "down")) {
-        this.moveSelection(1);
-        return;
-      }
-      if (matchesKey(data, "pageUp")) {
-        this.moveSelection(-this.lastPageStep);
-        return;
-      }
-      if (matchesKey(data, "pageDown")) {
-        this.moveSelection(this.lastPageStep);
-        return;
-      }
-      if (matchesKey(data, "home")) {
-        this.moveToEdge("start");
-        return;
-      }
-      if (matchesKey(data, "end")) {
-        this.moveToEdge("end");
-        return;
-      }
-
-      const printable = extractPrintableText(data);
-      if (printable !== undefined && printable.length > 0) {
-        const cleanChunk = sanitize(printable, MAX_FILTER_LENGTH);
-        if (cleanChunk) {
-          this.filterQuery = `${this.filterQuery}${cleanChunk}`.slice(0, MAX_FILTER_LENGTH);
+          this.filterQuery = "";
           this.scrollOffset = 0;
-          this.invalidate();
-          this.options.requestRender();
+          if (this.selectedInstanceId === null && !this.selectionLost) this.initializeSelection();
+          break;
+        case "enter":
+          this.filterActive = false;
+          break;
+        case "backspace":
+          if (this.filterQuery) this.filterQuery = Array.from(this.filterQuery).slice(0, -1).join("");
+          else this.filterActive = false;
+          this.scrollOffset = 0;
+          break;
+        default: {
+          const printable = isPaste ? data.slice(6, -6) : key?.text;
+          const query = sanitize(this.filterQuery + (printable ?? ""), MAX_FILTER_LENGTH);
+          if (query === this.filterQuery) return;
+          this.filterQuery = query;
+          this.scrollOffset = 0;
         }
       }
-      return;
-    }
-
-    if (matchesKey(data, "escape") || matchesKey(data, "esc") || matchesKey(data, "q")) {
-      this.options.onClose();
-      return;
-    }
-
-    if (matchesKey(data, "/")) {
+    } else if (id === "/") {
       this.filterActive = true;
-      this.invalidate();
-      this.options.requestRender();
-      return;
-    }
-
-    if (matchesKey(data, "up") || matchesKey(data, "k")) {
-      this.moveSelection(-1);
-      return;
-    }
-    if (matchesKey(data, "down") || matchesKey(data, "j")) {
-      this.moveSelection(1);
-      return;
-    }
-    if (matchesKey(data, "pageUp")) {
-      this.moveSelection(-this.lastPageStep);
-      return;
-    }
-    if (matchesKey(data, "pageDown")) {
-      this.moveSelection(this.lastPageStep);
-      return;
-    }
-    if (matchesKey(data, "home")) {
-      this.moveToEdge("start");
-      return;
-    }
-    if (matchesKey(data, "end")) {
-      this.moveToEdge("end");
-      return;
-    }
-
-    if (matchesKey(data, "enter") || matchesKey(data, "return")) {
+    } else if (id === "enter" || id === "t") {
       const selected = this.getSelectedSession();
-      if (!selected) return;
-      this.options.onAction({ kind: "focus", instanceId: selected.instanceId });
+      if (selected) this.options.onAction({ kind: id === "enter" ? "focus" : "trace", instanceId: selected.instanceId });
+      return;
+    } else {
       return;
     }
 
-    if (matchesKey(data, "t")) {
-      const selected = this.getSelectedSession();
-      if (!selected) return;
-      this.options.onAction({ kind: "trace", instanceId: selected.instanceId });
-    }
+    this.invalidate();
+    this.options.requestRender();
   }
 
   render(width: number): readonly string[] {
@@ -414,22 +329,22 @@ export class MissionControlDashboard implements Component {
     const paddingY = framed && safeHeight >= 10 ? 1 : 0;
     const contentWidth = framed ? safeWidth - 4 : safeWidth;
     const contentHeight = framed ? safeHeight - 2 - paddingY * 2 : safeHeight;
-    const content = this.buildRenderLines(contentWidth, contentHeight).map((line) => {
-      const truncated = truncateToWidth(line, contentWidth);
-      return truncated.includes("\x1b[") && !truncated.endsWith(RESET)
-        ? `${truncated}${RESET}`
-        : truncated;
-    });
-    let lines: readonly string[] = content;
+    const lines = this.buildRenderLines(contentWidth, contentHeight);
+    const edge = `${CYAN}│${RESET}`;
+    for (let i = 0; i < lines.length; i++) {
+      const row = truncate(lines[i], contentWidth, "…", framed);
+      const resetRow = row.includes("\x1b[") && !row.endsWith(RESET) ? `${row}${RESET}` : row;
+      lines[i] = framed ? `${edge} ${resetRow} ${edge}` : resetRow;
+    }
     if (framed) {
-      const panel = new Box(1, paddingY, undefined, {
-        chars: { topLeft: "╭", topRight: "╮", bottomLeft: "╰", bottomRight: "╯", horizontal: "─", vertical: "│" },
-        color: text => `${CYAN}${text}${RESET}`,
-      });
-      panel.setIgnoreTight(true);
-      panel.addChild({ render: () => content });
-      // Box pads every interior row to the full width, hiding the conversation underneath.
-      lines = panel.render(safeWidth);
+      const rule = "─".repeat(safeWidth - 2);
+      if (paddingY > 0) {
+        const blank = `${edge}${" ".repeat(safeWidth - 2)}${edge}`;
+        lines.unshift(blank);
+        lines.push(blank);
+      }
+      lines.unshift(`${CYAN}╭${rule}╮${RESET}`);
+      lines.push(`${CYAN}╰${rule}╯${RESET}`);
     }
     this.cachedLines = lines;
     this.cachedWidth = safeWidth;
@@ -497,7 +412,7 @@ export class MissionControlDashboard implements Component {
       lines.push(`${RED}! Refresh error: ${this.error}${RESET}`);
     }
 
-    return lines.map((line) => truncateToWidth(line, width));
+    return lines.map((line) => truncate(line, width));
   }
 
   private renderListArea(width: number, budget: number): string[] {
@@ -675,9 +590,9 @@ export class MissionControlDashboard implements Component {
 
       const fittedProject =
         visibleWidth(`${projectRaw}${currentBadge}`) > projectBudget
-          ? `${truncateToWidth(projectRaw, Math.max(4, projectBudget - visibleWidth(currentBadge)))}${currentBadge}`
+          ? `${truncate(projectRaw, Math.max(4, projectBudget - visibleWidth(currentBadge)))}${currentBadge}`
           : `${projectRaw}${currentBadge}`;
-      const fittedModel = truncateToWidth(modelRaw, modelBudget);
+      const fittedModel = truncate(modelRaw, modelBudget);
       const projectStyled = isSelected ? `${BOLD}${fittedProject}${RESET}` : fittedProject;
       const cardLine1 = `${prefix}${projectStyled}${DIM}${separator}${RESET}${fittedModel}`;
 
@@ -690,10 +605,10 @@ export class MissionControlDashboard implements Component {
       const taskAvail = Math.max(8, width - indent.length);
       let cardLine2: string;
       if (flagSuffix && taskAvail > flagSuffix.length + 16) {
-        const taskPart = truncateToWidth(taskRaw, taskAvail - flagSuffix.length);
+        const taskPart = truncate(taskRaw, taskAvail - flagSuffix.length);
         cardLine2 = `${indent}${taskPart}${DIM}${flagSuffix}${RESET}`;
       } else {
-        cardLine2 = `${indent}${truncateToWidth(taskRaw, taskAvail)}`;
+        cardLine2 = `${indent}${truncate(taskRaw, taskAvail)}`;
       }
 
       lines.push(cardLine1, cardLine2);
@@ -721,7 +636,7 @@ export class MissionControlDashboard implements Component {
     const model = sanitize(session.model, 60) || "(no model)";
     const task = sanitize(session.task, 120) || "(no active task)";
     const tag = isCurrent ? " [current]" : "";
-    return truncateToWidth(
+    return truncate(
       `${marker}${statusLabel(session.status)} ${project}${tag} · ${model} · ${task}`,
       width,
     );
@@ -785,6 +700,6 @@ export class MissionControlDashboard implements Component {
     const text = this.filterActive
       ? `${DIM}Type to filter · Enter apply · Esc clear · ↑/↓ move${RESET}`
       : `${DIM}↑/↓ or j/k move · PgUp/PgDn/Home/End · Enter focus · t trace · / filter · Esc/q close${RESET}`;
-    return truncateToWidth(text, width);
+    return truncate(text, width);
   }
 }
