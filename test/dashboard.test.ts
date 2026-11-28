@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { visibleWidth } from "@oh-my-pi/pi-tui";
+import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { MissionControlDashboard } from "../src/dashboard.ts";
 import type { DashboardAction, LiveSession } from "../src/types.ts";
 
@@ -45,7 +45,7 @@ describe("MissionControlDashboard", () => {
     });
 
     // Move selection to "b".
-    dashboard.handleInput("\x1b[B");
+    dashboard.handleInput("\x1b[57420u"); // Kitty protocol Down.
     // Refresh removes "b" while "a" and "c" remain.
     dashboard.update([sessions[0], sessions[2]]);
 
@@ -92,9 +92,7 @@ describe("MissionControlDashboard", () => {
     // Filter out inst-2; actions must not fire for a hidden/non-visible item.
     actions.length = 0;
     dashboard.handleInput("/");
-    dashboard.handleInput("g");
-    dashboard.handleInput("a");
-    dashboard.handleInput("m");
+    dashboard.handleInput("\x1b[200~gam\x1b[201~");
     dashboard.handleInput("\r"); // apply filter
     dashboard.handleInput("\r"); // attempt focus while inst-2 is filtered out
     dashboard.handleInput("t");

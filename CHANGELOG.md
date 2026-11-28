@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Load `@oh-my-pi/omp-stats` only when opening a trace, so `/mc` installs and starts on compiled OMP 18.22 hosts that remap `pi-utils` to the binary.
+## 0.3.0
+
+- Port `/mc` to OMP 19.2's extension UI API, preserving the bordered dashboard and keyboard controls. OMP 19.2.0 is now the minimum supported version.
+- Load `@oh-my-pi/omp-stats` only when opening a trace, keeping it out of `/mc` startup.
 - Detect herdr-core terminals from `$HC_TERMINAL_ID` and focus them with `herdr-app do pane.focus` (then `agent.focus` when there is no pane), while keeping the older `herdr` multiplexer path.
 
 ## 0.2.0

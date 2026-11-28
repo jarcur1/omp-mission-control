@@ -192,11 +192,11 @@ export default function missionControl(pi: ExtensionAPI): void {
         await publish(ctx);
         let sessions = await registry.list();
         let observed: LiveSession | undefined;
-        const action = await ctx.ui.custom<DashboardAction | undefined>((tui, _theme, _keys, done) => {
+        const action = await ctx.ui.custom<DashboardAction | undefined>((ui, _theme, _keys, done) => {
           const dashboard = new MissionControlDashboard({
             currentInstanceId: instanceId, sessions,
-            requestRender: () => tui.requestRender(),
-            getHeight: () => Math.max(1, tui.terminal.rows - 2),
+            requestRender: () => ui.requestRender(),
+            getHeight: () => Math.max(1, ui.size().rows - 2),
             onClose: () => done(undefined),
             onAction: result => {
               observed = sessions.find(session => session.instanceId === result.instanceId);
@@ -215,7 +215,7 @@ export default function missionControl(pi: ExtensionAPI): void {
             } finally { refreshing = false; }
           }, HEARTBEAT_MS);
           return dashboard;
-        }, { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "center" } });
+        }, { overlay: true });
         if (!action) return;
         const selected = await registry.get(action.instanceId);
         if (!selected) throw new Error("That terminal is no longer live. Open /mc and choose again.");

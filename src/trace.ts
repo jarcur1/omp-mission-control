@@ -32,10 +32,7 @@ export async function openBrowser(url: string, run: RunCommand = runCommand): Pr
 }
 
 async function importOmpStats(): Promise<OmpStats> {
-  // Same lazy import as OMP's built-in /trace. A static import is evaluated when
-  // the extension loads, so plugin install on compiled OMP 18.22 remaps
-  // @oh-my-pi/pi-utils to the host while bun still installs npm omp-stats 19,
-  // which needs parseSpillUrl from pi-utils 19.
+  // Match OMP's built-in /trace and keep stats out of /mc startup.
   return import("@oh-my-pi/omp-stats");
 }
 
