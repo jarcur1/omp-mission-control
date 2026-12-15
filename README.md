@@ -18,7 +18,7 @@ No context/spending charts, token accounting, or parallel analytics UI. Use **Op
 
 ## Requirements
 
-- OMP **19.2.0 or later**. OMP 19.2 replaced its extension UI API; older OMP hosts should use a [pre-migration checkout](https://github.com/jarcur1/omp-mission-control/tree/b8c3a36515d3c79e90802539facd33571fa3d51).
+- OMP **19.2.0 or later**. OMP 19.2 replaced its extension UI API; older OMP hosts should use a [pre-migration checkout](https://github.com/jarcur1/omp-mission-control/tree/b8c3a36c515d3c79e90802539facd33571fa3d51).
 - An interactive OMP terminal. RPC, print, and task subagents are not separate terminal rows.
 - A supported terminal backend for cross-terminal focus (see below). Status and trace remain available without a focus backend.
 
